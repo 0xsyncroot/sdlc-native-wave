@@ -71,6 +71,45 @@ test("a copy holds this wave's files on its own branch, and the shared folder st
   assert.equal(git(copy, "status", "--porcelain").trim(), 'M "new dir/new.txt"');
 });
 
+test("what the wave undid in the shared folder is undone in the copy too", () => {
+  const { be, wave, copy } = project(), refresh = (): Ran => wave("copy", "pay-table", "--repo", "be", "--to", copy);
+  assert.equal(refresh().code, 0);
+  put(path.join(be, "api.txt"), NL(30)); // back to what it was
+  fs.unlinkSync(path.join(be, "new dir/new.txt")); // a new file that is not wanted after all
+  const r = refresh();
+  has(r.stderr, "2 put back as they were");
+  assert.equal(git(copy, "status", "--porcelain").trim(), "D old.txt");
+  put(path.join(be, "old.txt"), "gone soon\n"); // the last change too: nothing is left, and the copy still follows
+  assert.equal(refresh().code, 0);
+  assert.equal(git(copy, "status", "--porcelain").trim(), "");
+  has(refresh().stderr, "Nothing to commit in be");
+  // undone here, but somebody went on with it on the branch: named, not taken away
+  put(path.join(be, "api.txt"), NL(30, { 2: "of this wave" }));
+  assert.equal(refresh().code, 0);
+  put(path.join(copy, "api.txt"), NL(30, { 2: "of this wave", 9: "of a reviewer" }));
+  put(path.join(be, "api.txt"), NL(30));
+  has(refresh().stderr, "Left alone, changed on the branch since: api.txt");
+  has(read(path.join(copy, "api.txt")), "of a reviewer");
+});
+
+test("a link stays a link", { skip: process.platform === "win32" ? "links need a right of their own there" : false }, () => {
+  const { be, wave, copy } = project(), at = path.join(copy, "run.sh"), refresh = (): Ran => wave("copy", "pay-table", "--repo", "be", "--to", copy);
+  const link = (target: string): void => { fs.rmSync(path.join(be, "run.sh")); fs.symlinkSync(target, path.join(be, "run.sh")); };
+  link("api.txt");
+  assert.equal(refresh().code, 0, refresh().out);
+  assert.equal(fs.readlinkSync(at), "api.txt");
+  has(refresh().stderr, "0 file(s) put in, 4 the same already");
+  link("new dir"); // to a folder
+  assert.equal(refresh().code, 0);
+  assert.equal(fs.readlinkSync(at), "new dir");
+  fs.rmSync(path.join(be, "run.sh"));
+  put(path.join(be, "run.sh"), "echo again\n"); // a file again: its text must not go where the link led
+  assert.equal(refresh().code, 0);
+  assert.ok(fs.lstatSync(at).isFile());
+  assert.equal(read(at), "echo again\n");
+  assert.equal(read(path.join(copy, "api.txt")), NL(30, { 2: "of this wave" }));
+});
+
 test("a copy that is gone is made again as the first one was", () => {
   const { be, wave, copy } = project();
   assert.equal(wave("copy", "pay-table", "--repo", "be", "--to", copy).code, 0);

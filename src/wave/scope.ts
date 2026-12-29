@@ -214,13 +214,13 @@ export function ownChanges(d: Dict): string[] | null {
   return changed && sorted([...changed].filter((f) => known.has(f) && !(pre.has(f) && pre.at(f) === fileHash(f))));
 }
 
-/** The wave's own changed files in one repo, from that repo's folder. */
-export function ownIn(d: Dict, repo: string | null): string[] {
+/** The wave's own changed files in one repo, from that repo's folder. None is refused, unless the caller can go on without (`none`). */
+export function ownIn(d: Dict, repo: string | null, none = false): string[] {
   const own = ownChanges(d), repos = [...(d.get("repos", new Dict()) as Dict).keys()] as string[];
   check(own !== null, "No git base was recorded at init: name the files by hand");
   check(!repos.length || (repo !== null && repos.includes(repo)), `Name the repo: --repo ${repos.join(" | --repo ")}`);
   const list = repos.length ? own.filter((x) => x.startsWith(repo + "/")).map((x) => x.slice(repo!.length + 1)) : own;
-  check(list.length, `Nothing to commit${repos.length ? ` in ${repo}` : ""}: this wave changed none of its files there. Leave the commit out`);
+  check(none || list.length, `Nothing to commit${repos.length ? ` in ${repo}` : ""}: this wave changed none of its files there. Leave the commit out`);
   return list;
 }
 
