@@ -53,7 +53,7 @@ The lead works from these files, not chat memory. Notifications can be summarize
 
 ## Stage loop
 
-Each stage runs: foundation (if contracts are new or changed) → builders (UI: compare sheets on real data before DONE) → gate (`TREE CLEAN`) → the test engineer uses the stage and runs its P0 cases (acceptance-testing T3–T4) → verify (one verifier: diff vs ACs + real-app P0 run + compare sheets) → record VERIFIED and continue automatically (manual/legacy only waits for user acceptance). Split a stage when its slices are independent, so builders run in parallel. The next stage's build may overlap this stage's verify only when their files are disjoint.
+Each stage runs: foundation (if contracts are new or changed) → builders (UI: compare sheets on real data before DONE) → gate (`TREE CLEAN`) → at the same time the test engineer, who uses the stage and runs its P0 cases (acceptance-testing T3–T4), and `wave stage-check` (reviewers and the QA Engineer: diff vs ACs + real-app P0 run + compare sheets) → `wave verify` records VERIFIED and continue automatically (manual/legacy only waits for user acceptance). Split a stage when its slices are independent, so builders run in parallel. The next stage's build may overlap this stage's verify only when their files are disjoint.
 
 Stage close: move resolved inbox items to the inbox folder's `_archive.md` · ASKS statuses · save sheets and progress for final handoff without pausing · stop the stage's agents.
 
@@ -101,7 +101,7 @@ Messaging discipline:
 
 - Half-finished edits turn everyone's typecheck red. Rule: typecheck-clean after every edit batch; scoped checks only while others edit; a big refactor goes in steps that each stay clean.
 - Gate scripts are the CI commands (format checks included) and print ≤20 lines; full logs go to a file.
-- The lead declares `TREE CLEAN` (full typecheck + lint + tests on the merged tree) before audit, QA lanes or commits.
+- The lead declares `TREE CLEAN` before audit, QA lanes or commits: typecheck, lint and tests are green for the wave's own files. Red that comes from the files of another session is not waited for: check in the wave's own copy (side-by-side.md).
 - **Shared outputs are lead-owned:** build output (`dist/`, bundles), seeded data, test databases and caches. Builders build into `.qa/<slug>/probes/<name>/` and never push commits that are not the wave's. Past collisions: one builder's rebuild replaced another's dist under test; two QA runs shared one Redis.
 - **Lead-only operations:** dependency install / lockfile, migrations & schema applies (with the restart they need; expand → contract), root configs, `CLAUDE.md`, restarting shared services, git commit/stash/reset/checkout/clean/apply. One installer per wave (the foundation).
 - No lead temp files inside typechecked paths — scripts go to `.qa/<slug>/probes/lead/`, notes to scratch. No production build into a directory a running dev server uses (`.next`, `dist`).

@@ -28,7 +28,12 @@ const next = (w: string, kind: string, sid: string): number => Math.max(0, ...ea
 interface Built { snapshot: string; ask: string; env: string; files: Record<string, string | null>; dir: string }
 const COPY_MAX = 1024 * 1024;
 const PRIVATE = /(^|\/)\.env|\.(pem|key|p12|pfx)$|secret|credential/i; // no copy of these: only their hash is kept
-const inFolder = (dir: string, name: string): string => path.join(dir, "files", ...name.split("/"));
+/**
+ * A kept copy is named by its content, without an extension: a copy that looked like code was refused by `wave verify` as a script
+ * inside the wave (6.12.0), a test runner would find it, and its path could grow too long for Windows.
+ */
+const copyAt = (dir: string, hash: string): string => path.join(dir, "files", hash);
+const kept = (b: Built, name: string): string => { const h = b.files[name], p = h ? copyAt(b.dir, h) : ""; return p && isFile(p) ? p : "/dev/null"; };
 
 function keepBuild(w: string, d: Dict, sid: string, sig: string, dir: string): Built {
   const st: Dict = d.at("stages").at(sid), own = ([...(st.at("owners") as Dict).values()].flat() as string[]), files: Built["files"] = {};
@@ -36,8 +41,8 @@ function keepBuild(w: string, d: Dict, sid: string, sig: string, dir: string): B
     const p = scoped(name);
     files[name] = isFile(p) ? hashFile(p) : null;
     if (!isFile(p) || !own.includes(name) || size(p) > COPY_MAX || PRIVATE.test(name)) continue;
-    mkdirs(parent(inFolder(dir, name)));
-    fs.copyFileSync(p, inFolder(dir, name));
+    mkdirs(path.join(dir, "files"));
+    fs.copyFileSync(p, copyAt(dir, files[name]!));
   }
   const built: Built = { snapshot: sig, ask: planPrint(d, P(w, "plan"), sid) + acRows(w, st), env: String((d.get("env") as Dict | null)?.get("now") ?? ""), files, dir };
   fs.writeFileSync(path.join(dir, "build.json"), JSON.stringify(built));
@@ -52,7 +57,7 @@ function builtAs(w: string, sid: string, sig: string | undefined): Built | null 
 /** The change between two checked builds, for a reviewer who cannot run git. */
 function changeSince(old: Built, cur: Built, names: string[], out: string): string {
   const parts = names.map((name) => {
-    const [a, b] = [old, cur].map((x) => (isFile(inFolder(x.dir, name)) ? inFolder(x.dir, name) : "/dev/null")) as [string, string];
+    const [a, b] = [kept(old, name), kept(cur, name)];
     if (a === b) return "";
     let said: string;
     try { said = child("git", ["diff", "--no-index", "--no-color", "--", a, b]).stdout; } catch { return ""; }
@@ -137,7 +142,7 @@ export function stageCheck(w: string, d: Dict, sid: string, sig: string, run: st
     scriptPath: path.join(parent(HERE), "workflows", "stage-check.js"),
     args: dict({ stage: sid, snapshot: sig, jobs, challenge: filed("challenge", challenge) }),
   }), { ascii: false, indent: 2 }));
-  const test = testRun(d, sid, run, n > 1); // apart from the call, which is made as it is
+  const test = testRun(w, d, sid, run, n > 1); // apart from the call, which is made as it is
   if (test) eprint(test);
 }
 

@@ -64,8 +64,8 @@ export function storyRefs(w: string): Set<string> {
 
 /**
  * Layout 2: scripts and tool output inside the wave (probe.mjs, a Playwright test, node_modules, test-results).
- * The wave keeps documents and evidence; scripts go to .qa/<slug>/probes/ or .qa/<slug>/tests/. Worktrees are code, and
- * a contract may be written in the language of the project.
+ * The wave keeps documents and evidence; scripts go to .qa/<slug>/probes/ or .qa/<slug>/tests/. Worktrees are code, a contract
+ * may be written in the language of the project, and check-<Sn>-r<n>/files/ holds what `wave stage-check` 6.12.0 copied there.
  */
 export function scriptsIn(w: string): string[] {
   if (layout(w) !== "2") return [];
@@ -73,7 +73,7 @@ export function scriptsIn(w: string): string[] {
   const concept = parent(P(w, "storyboard")), refs = storyRefs(w), wt = P(w, "wt"), contracts = P(w, "contracts"), bad: string[] = [];
   for (const p of everything(w)) {
     const r = tidy(path.relative(w, p));
-    if (p === wt || isInside(p, wt) || isInside(p, contracts) || r.split("/").slice(0, -1).some((t) => tools.has(t))) continue;
+    if (p === wt || isInside(p, wt) || isInside(p, contracts) || /^(?:[^/]+\/)*check-[^/]+-r\d+\/files\//.test(r) || r.split("/").slice(0, -1).some((t) => tools.has(t))) continue;
     if (tools.has(nameOf(p)) && isDir(p)) bad.push(r + "/");
     else if (ext.has(suffix(p).toLowerCase()) && isFile(p)) {
       if (isInside(p, concept) && refs.has(tidy(path.relative(concept, p)))) continue;

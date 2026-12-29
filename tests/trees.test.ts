@@ -48,11 +48,14 @@ test("two waves run side by side and the owner's checkout does not move", () => 
   a.root.write("items.py", "items=[2,1] # kept");
   a.proof();
 
+  has(wave(main, "list", "--open").stdout, "first-idea · being prepared, not approved yet");
+  const days = new Date(Date.now() - 4 * 24 * 3600 * 1000), idea = path.join(main, ".wave/first-idea");
+  for (const f of ["", ...fs.readdirSync(idea, { recursive: true, encoding: "utf8" })]) fs.utimesSync(path.join(idea, f), days, days);
   for (const from of [main, tree("a"), tree("b")]) {
     const out = wave(from, "list", "--open").stdout;
     for (const slug of [SLUG, "price-list"]) has(out, `${slug} · open`);
     has(out, `${SLUG} and price-list both change items.py`, from);
-    lacks(out, "first-idea", "an old brief in the main checkout is no open wave");
+    lacks(out, "first-idea", "a brief nobody went on with for days is no open wave");
   }
   has(wave(main, "list", "--open").stdout, `wave resume price-list · in ${tree("b")}`);
   lacks(wave(tree("b"), "list", "--open").stdout, `in ${tree("b")}`);

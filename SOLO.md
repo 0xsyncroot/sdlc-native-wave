@@ -373,7 +373,9 @@ Open one session per problem, in the CLI or in the desktop app, in the same proj
 
 Nothing is committed while a wave runs. When it is closed, tested and open for you to look at, the lead offers the commit; it holds only the files of that wave, also when other sessions have changes in the folder.
 
-A git worktree is an option, not a rule: for two sessions that need the same files at the same time, for a result that needs its own branch, or when you ask for one. Sessions share the database and the ports in both cases; two waves that change the same database go one after the other.
+When you want a pull request, or a program does not start because of what another session is changing, `wave copy` clones the repo into a folder outside your project and puts only this wave's files on a branch of its own. It is tested and committed there, and the folder you opened keeps its branch.
+
+A git worktree is an option, not a rule: for two sessions that need the same files at the same time, or when you ask for one. Sessions share the database and the ports in both cases; two waves that change the same database go one after the other.
 
 ## Flow 4 · Test the result
 

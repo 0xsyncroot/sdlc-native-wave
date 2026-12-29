@@ -13,7 +13,7 @@ hooks:
     - matcher: "Agent|SendMessage|Workflow"
       hooks:
         - type: command
-          command: 'f="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/feature-wave/scripts/wave.mjs"; [ ! -f "$f" ] || node "$f" guard'
+          command: 'f="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/feature-wave/scripts/wave.mjs"; [ ! -f "$f" ] || FW_HOOK=skill node "$f" guard || true'
           timeout: 10
 ---
 
@@ -128,4 +128,4 @@ Run `wave next SLUG` after meaningful events. Autonomous stages leave running on
 
 Every wave closes with a passing linked `acceptance-testing` run on the final build: register it with `qa.mjs start --build-id` before running it ([ledger.md](ledger.md) "Final QA"). `wave close` recomputes every given or linked QA result, and checks keep-working rows and changed files (ledger.md "Close checks"). Reconcile ASKS, preserve regression cases, record costs if available, stop owned services and agents, run the retro and apply its lessons ([ledger.md](ledger.md) "Retro"), run `wave close --demo "<how to open it>"` (or `--uat-none "<why>"`). Return one short result with demo or reproducible steps, checks actually run, links to evidence, residual risks and release state. No follow-up approval just to finish. Release only within explicit authorization and existing pipeline policy. See [windows.md](windows.md) for native Windows.
 
-Then invite UAT without waiting (ledger.md "UAT after close", gates.md for where). Record only a person's verbatim reply: `wave accept SLUG all` or `wave return SLUG Sn`. Never record acceptance for anyone.
+What goes on another branch is delivered from a copy of its own (`wave copy SLUG`, [side-by-side.md](side-by-side.md)), never by switching this folder. Then invite UAT without waiting (ledger.md "UAT after close", gates.md for where). Record only a person's verbatim reply: `wave accept SLUG all` or `wave return SLUG Sn`. Never record acceptance for anyone.

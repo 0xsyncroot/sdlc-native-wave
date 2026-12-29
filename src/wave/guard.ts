@@ -1,31 +1,29 @@
-/** The hooks of a wave: a hint beside a mission, a workflow, a cut-short research prompt or a reviewer sent into the team, which stops nothing, and one second look when a team member goes idle. */
+/** The hooks of a wave: a hint beside a mission, a workflow, a cut-short research prompt, a reviewer sent into the team or a build nobody will test, which stops nothing, and one second look when a team member goes idle. */
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { search, strip } from "../lib/py.js";
-import { builders, jobOf, layout, P, ROLES, setRoot } from "./base.js";
-import { teamsHere } from "./stages.js";
+import { builders, HERE, jobOf, layout, P, ROLES, setRoot } from "./base.js";
+import { place, waveOf } from "./place.js";
+import { stagesOf, teamsHere } from "./stages.js";
+import { testDesign } from "./tester.js";
 import { upwards } from "./trees.js";
-import { type Dict, exists, isDir, isFile, loads, read, textOf, truthy } from "./values.js";
+import { type Dict, exists, isDir, isFile, loads, nameOf, read, textOf, truthy } from "./values.js";
 
-const DAY = 24 * 3600 * 1000;
-/** The last change in a wave folder, two levels deep. */
-function touched(w: string): number {
-  let last = 0;
-  for (const dir of [w, ...fs.readdirSync(w, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => path.join(w, e.name))]) {
-    for (const e of fs.readdirSync(dir)) last = Math.max(last, fs.statSync(path.join(dir, e)).mtimeMs);
-  }
-  return last;
-}
-/** The wave this folder works on, in any phase and mode, or null: the newest one, touched within a day, not closed. */
-function current(cwd: string): string | null {
+/** The wave this call belongs to, in any phase and mode, or null (place.ts). */
+function current(cwd: string, text: string, session: string): string | null {
   const root = upwards(cwd).find((p) => isDir(path.join(p, ".wave")));
   if (!root) return null;
   setRoot(root);
-  const all = fs.readdirSync(path.join(root, ".wave"), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => path.join(root, ".wave", e.name));
-  const [w, when] = all.map((x): [string, number] => [x, touched(x)]).sort((a, b) => b[1] - a[1])[0] ?? [null, 0];
-  if (!w || Date.now() - when > DAY) return null;
-  const book = path.join(w, "wave.json");
-  return exists(book) && truthy((loads(read(book)) as Dict).get("closed")) ? null : w;
+  return waveOf(text, session);
+}
+/**
+ * The hook of the skill is silent when settings.json holds the same one: that one also runs in a session that was closed and opened
+ * again. The skill says who it is in FW_HOOK, not with an option: a script of an earlier release would refuse the option, and block.
+ */
+export function twice(): boolean {
+  if (process.env.FW_HOOK !== "skill") return false;
+  const f = path.join(HERE, "../../../settings.json");
+  try { return /scripts\/wave\.mjs\\"[^\n]{0,80} guard\b/.test(read(f)); } catch { return false; }
 }
 /** Is this wave being built on its own right now: approved, not manual? */
 function building(w: string): boolean {
@@ -87,6 +85,21 @@ function memberHint(x: Record<string, unknown>): string | null {
     "If it only proposes and somebody else will judge, leave it.";
 }
 
+/**
+ * A builder or a code reviewer called while the scripts cannot see the build, or while nobody writes the test cases. `wave verify`
+ * says it too, but at the end, when the work was thought to be nearly done.
+ */
+function earlyHint(w: string, x: Record<string, unknown>): string | null {
+  const role = jobOf(String(x.subagent_type)), slug = nameOf(w), builds = builders().includes(role), reviews = role === "code-reviewer";
+  if (!builds && !reviews) return null;
+  const at = place(w);
+  if (at) return at.state === "approved" ? `${slug} is ${at.say}. The call went out, nothing was stopped: do this now, beside it.` : null;
+  const d = loads(read(path.join(w, "wave.json"))) as Dict, left = [...stagesOf(d).keys()].filter((s) => !d.at("verified").has(s));
+  if (!(d.at("running") as string[]).length) return left.length || !stagesOf(d).size ? `No stage of ${slug} is started, so nobody is called to test this. The call went out, nothing was stopped: wave next ${slug} prints what comes now.` : null;
+  const test = reviews ? testDesign(w, d) : null;
+  return test && !test.begun ? `Nobody has written the test cases of ${slug}: ${test.why}. They need no running program, so call the test engineer now, beside this review: wave next ${slug} prints the call. Ignore this if one is at it already.` : null;
+}
+
 const wordsOf = (s: string): string[] => s.normalize("NFC").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
 /** Does the text hold five words of the request in a row (all of a shorter one)? */
 function quotes(text: string, request: string): boolean {
@@ -123,12 +136,12 @@ function briefHint(w: string, cwd: string, x: Record<string, unknown>): string |
 /** The PreToolUse hook: the hint Claude reads beside the result, or null. The call always goes out under Claude Code's own rules. */
 export function guard(input: string): string | null {
   try {
-    const call = JSON.parse(input) as { tool_name?: string; cwd?: string; tool_input?: Record<string, unknown> };
+    const call = JSON.parse(input) as { tool_name?: string; cwd?: string; session_id?: string; tool_input?: Record<string, unknown> };
     const tool = call.tool_name ?? "", x = call.tool_input ?? {};
     if (!["Agent", "SendMessage", "Workflow"].includes(tool) || !call.cwd) return null;
-    const w = current(call.cwd);
+    const w = current(call.cwd, strings(x).join("\n"), call.session_id ?? "");
     if (!w) return null;
-    return [...(tool === "Agent" ? [memberHint(x), briefHint(w, call.cwd, x)] : []), ...(building(w) ? [tool === "Workflow" ? workflowHint(x) : null, missionHint(tool, x)] : [])].filter(Boolean).join("\n") || null;
+    return [...(tool === "Agent" ? [memberHint(x), briefHint(w, call.cwd, x)] : []), ...(building(w) ? [tool === "Agent" ? earlyHint(w, x) : null, tool === "Workflow" ? workflowHint(x) : null, missionHint(tool, x)] : [])].filter(Boolean).join("\n") || null;
   } catch { return null; }
 }
 

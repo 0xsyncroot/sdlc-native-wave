@@ -25,6 +25,7 @@ qa.mjs init inbox-ui --wave inbox-ui           # meanwhile the test cases: desig
 wave trace inbox-ui plan --reason "S2 keeps the old export; the review found a caller" --ids AC-2   # a change during the build
 wave trace inbox-ui tasks --reason "no task touches the export" --no-change                         # each file below, in order
 wave verify inbox-ui S1 …                     # refuses until the cases are ready and S1's P0 cases pass
+wave copy inbox-ui                            # a clone with only this wave's files on feature/inbox-ui, to test and deliver from
 ```
 
 - Init runs final brief lint, wave-init and seed. Add --release at init for a release. The direct route runs outside the ledger. For pre-upgrade waves without wave.json use legacy STATUS, ASKS and handoffs through close. Never initialize over an existing active wave.
@@ -73,10 +74,11 @@ P0 needs E3 by default (`evidence.p0_min_level`). Lower it for one stage only wh
 
 It is never a reason to stop the wave, and never a pass. In this order:
 
-1. **Repair the environment yourself**: start the service, a disposable local database or container, seed data, another runner or port. Log each failed attempt: `wave retry SLUG Sn --failure ID --class infra` (at most `autonomy.env_retries`).
-2. **It still does not run: record it once and go on.** `wave limit SLUG Sn --level 2 --tried "<what you ran and what it answered>" --needs "<what must be there>" --evidence <log>`. It works on a running stage, needs no reopen, and frees a stage that environment retries put on hold. In a destructive wave going on without the real run is the person's decision: add `--quote "<their words>"`.
-3. **Run everything else** at the level this environment reaches. Each test case that cannot run gets a `blocked` row with `actual:`, `needs:` and an evidence file (acceptance-testing, test-execution.md §3). The next stages start as usual.
-4. **Need access or money for it?** Ask with one card, and work on meanwhile.
+1. **In use is not broken.** The program is held by another session or a person: say at once what you wait for and how long it may take. Meanwhile write the cases, run everything that needs no program, and start it from your own copy on another port (side-by-side.md). Only when that fails too, go on here.
+2. **Repair the environment yourself**: start the service, a disposable local database or container, seed data, another runner or port. Log each failed attempt: `wave retry SLUG Sn --failure ID --class infra` (at most `autonomy.env_retries`).
+3. **It still does not run: record it once and go on.** `wave limit SLUG Sn --level 2 --tried "<what you ran and what it answered>" --needs "<what must be there>" --evidence <log>`. It works on a running stage, needs no reopen, and frees a stage that environment retries put on hold. In a destructive wave going on without the real run is the person's decision: add `--quote "<their words>"`.
+4. **Run everything else** at the level this environment reaches. Each test case that cannot run gets a `blocked` row with `actual:`, `needs:` and an evidence file (acceptance-testing, test-execution.md §3). The next stages start as usual.
+5. **Need access or money for it?** Ask with one card, and work on meanwhile.
 
 What stays strict: a case that ran and failed stays a failure, also when a later run is blocked; at least one P0 case must have passed; a `blocked` row without its reason and file counts as a failure. The hand-off names these cases first ("Not tested here"), the state is `VERIFIED · limits`, never `READY_FOR_UAT`, and `wave released` refuses until they ran on this build.
 

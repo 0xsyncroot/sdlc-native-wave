@@ -6,12 +6,14 @@ import { Parser, type Values } from "./lib/args.js";
 import { Held, locked } from "./lib/lock.js";
 import { die, fullmatch, ljust, eprint, print, repr, resolve, run } from "./lib/py.js";
 import { builders, check, L, layout, LAYOUT, maintenanceNotice, POL, ROLES, ROOT, sameNameNotice, scoped, setRoot, stray } from "./wave/base.js";
-import { guard, idle } from "./wave/guard.js";
+import { guard, idle, twice } from "./wave/guard.js";
+import { FRESH, place, touched } from "./wave/place.js";
+import { noteSession } from "./lib/session.js";
 import { operate } from "./wave/commands.js";
 import { uatState } from "./wave/report.js";
 import { checkouts, elsewhere, home, overlaps, upwards } from "./wave/trees.js";
 import { FAILURE_CLASSES, recommend, type RouteOptions } from "./wave/stages.js";
-import { ChildFailed, ChildTimeout, children, type Dict, dumps, errText, exists, isDir, isFile, isRefusalOrOs, loads, MissingKey, nameOf, read, Refusal, toFloat, truthy } from "./wave/values.js";
+import { ChildFailed, ChildTimeout, children, type Dict, dumps, errText, exists, isDir, isRefusalOrOs, loads, MissingKey, nameOf, read, Refusal, toFloat, truthy } from "./wave/values.js";
 
 export { roundReasons, roundVerdict } from "./wave/rounds.js";
 export { missionScreens, nobodyDrew, planScreens, screenProblems } from "./wave/stages.js";
@@ -58,12 +60,14 @@ function parser(): Parser {
     .add("--lead", { help: "the new approach the lead takes, different from the ones that failed" })
     .add("--evidence", { help: "with --lead: a fresh, independent diagnosis saved in the wave" })
     .add("--quote", { help: "the person's words" });
-  ap.sub("guard", "hook: adds a hint to a mission that seems to forbid tests, a workflow that writes product code and a reviewer called with a name, which puts it in the team; stops nothing (reads the hook input)");
+  ap.sub("guard", "hook: adds a hint to a builder's or reviewer's call when the scripts cannot see the build or nobody writes its test cases, to a mission that seems to forbid tests, a workflow that writes product code and a reviewer called with a name, which puts it in the team; stops nothing (reads the hook input)");
   ap.sub("idle", "hook: a team member that says DONE while its task list or handoff says otherwise goes on, once per handoff (reads the hook input)");
   add("next", "JSON actions from current evidence");
   add("build-id", "fingerprint verified build before full QA").add("--files", { action: "true", help: "what a test result depends on, one hash per file, also before verify (qa.mjs takes results over while none of them changes)" });
   add("diff", "print the product diff since BASE (tracked + untracked, without .wave/.qa) for reviewers");
   add("files", "print the files this wave changed, for git add/commit --pathspec-from-file").add("--repo", { default: null });
+  add("copy", "make or refresh a clone of a repo outside the project that holds only this wave's files, on its own branch: built, tested and committed there while others work in this folder; prints its path")
+    .add("--repo", { default: null }).add("--to", { default: null }).add("--branch", { default: null, help: "default: feature/<slug>" });
   add("released", "record an observed authorized release, never deploy").add("--quote", quote).add("--target", quote).add("--evidence", quote);
   add("consent", "record explicit destructive-action decision").add("--quote", quote);
   add("start", "check dependencies and open stage", true);
@@ -124,11 +128,10 @@ function list(awaiting: boolean, open: boolean): void {
       const name = nameOf(w), j = path.join(w, "wave.json");
       if (seen.has(name)) continue; // the main checkout keeps a copy of a closed wave
       if (!exists(j)) { // before `wave init`; in the main checkout that may be an old brief nobody went on with
-        const task = path.join(w, "task.md"), text = open && isFile(task) ? read(task) : "";
-        if (/^Route:\s*direct\b/m.test(text) && /^Changed so far:/m.test(text)) { // no ledger: the brief says that building began, and when it was handed over
-          seen.add(name);
-          if (!/^Done:/m.test(text)) print(`${name} · light work, not handed over · go on from ${task}`);
-        } else if (text && at !== main) { seen.add(name); print(`${name} · being prepared${where}`); }
+        const p = open ? place(w) : null;
+        if (!p || (at === main && p.state !== "light" && p.state !== "handed over" && Date.now() - touched(w) > FRESH)) continue;
+        seen.add(name);
+        if (p.state !== "handed over") print(`${name} · ${p.say}${where}`);
         continue;
       }
       seen.add(name);
@@ -157,7 +160,7 @@ function list(awaiting: boolean, open: boolean): void {
 function command(): void {
   const a = options(), cmd: string = a.cmd, slug: string = a.slug;
   if (cmd === "guard") {
-    const hint = guard(fs.readFileSync(0, "utf8"));
+    const said = fs.readFileSync(0, "utf8"), hint = twice() ? null : guard(said);
     // no decision: the usual permission rules apply, and Claude reads the text beside the result
     if (hint) print(JSON.stringify({ hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: hint } }));
     return;
@@ -188,7 +191,12 @@ function command(): void {
   const w = scoped(".wave/" + slug);
   check(w === path.join(ROOT, ".wave", slug), "Use the original wave directory, not a symlink");
   check(isDir(w), "Missing wave directory");
-  if (["resume", "status", "report"].includes(cmd) && !exists(path.join(w, "wave.json"))) return print("Legacy wave: use recovery.md and existing STATUS.md.");
+  if (!["status", "report", "paths"].includes(cmd)) noteSession(ROOT, slug);
+  if (!exists(path.join(w, "wave.json")) && !["init", "paths", "check-spec"].includes(cmd)) {
+    const p = place(w), said = p ? `${slug} · ${p.say}` : "Legacy wave: use recovery.md and existing STATUS.md.";
+    check(["resume", "status", "report"].includes(cmd), said);
+    return print(said);
+  }
   if (cmd === "paths") {
     const v = layout(w);
     print(`Layout ${v}` + (v === "1" ? " (before 5.3: flat files)" : ""));

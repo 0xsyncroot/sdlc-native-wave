@@ -767,6 +767,34 @@ So the new page finds as much and is about four times cheaper and quicker, but *
 
 **Not measured:** these last sentences of step 4; this page itself on the real app (the one-page version there was an earlier one, without the table); a job or a command line; a second model. Not tried: a subagent that writes the table from the documents while the lead uses the app.
 
+## A build nobody tests is seen at once, and delivery leaves the shared folder alone (6.12.1, 2026-12-29)
+
+**Cause.** With 6.12.0 a session built an item with unit tests and two code reviews and never called a test engineer. The owner asked how that could happen with the new version, and why sessions in one folder still switched each other's branch. Three independent agents and a count over this machine's transcripts looked into it. Of five sessions since 24 December that gave work to builders through the process, one had run `wave start`, and it had testers. The other four had reviewers and nobody for the tests: three had no ledger, one had `wave init` without `wave start`. Everything 6.12.0 does to call the test engineer hangs on `wave start`.
+
+**What was wrong, each tried before and after:**
+
+- **`wave stage-check`, then `wave verify`: refused.** Stage-check kept copies of the changed files with their names, and the layout check took them for scripts inside the wave. A copy is now named by its content, without an extension. No test ran the two commands one after the other; the whole-wave test does now.
+- **Between the approval and `wave init` the scripts were blind.** The hook was silent, `list --open` empty, `next` ended with ENOENT and `status` spoke of a legacy wave. `src/wave/place.ts` is now the one place that says where such work stands; every command, the hook and the last lint of the brief take it from there and name the next step.
+- **A hint for the call that goes wrong:** a builder called without a ledger or a started stage, a code reviewer called while nobody writes test cases. It stops nothing and is silent for a builder of a started stage.
+- **The hint could be about another session's wave.** It took the wave touched last. Now: the wave the call names, else the one this session worked on (`touched.log`; the wave commands add their session to it), else the only one at work today, else silence.
+- **The hook was gone after a session was closed and opened again** (tried in 2.1.358). It also stands in `settings.json` now, with the two team hooks and under the same question; the one in the skill is silent when it does. It says who it is in `FW_HOOK`, not with an option. The first version passed `--skill`: the trial with real sessions had an older script beside the new skill, the script answered the unknown option with exit 2, Claude Code reads that as "block", and no agent could be called. Both commands now end with `|| true`, so a hint cannot block whatever goes wrong in the script.
+- **"Tests ✓" meant "written".** It now says how many P0 cases passed. A stage at work without a P0 case of its own is named.
+- **A switched branch went unnoticed**: git takes the unfinished files along, so every print stays the same. `wave init` notes the branch, and the commands say on stderr that it is another one now.
+- **The guides sent delivery into a worktree**, some projects forbid those, and a worktree does not find a ledger in the parent folder. So sessions switched the shared folder. `wave copy` clones the repo outside the project with only the wave's files, on its branch, from the commit the wave began at; run again it brings repairs over and leaves alone, by name, what changed on the branch since.
+
+**Tried with real sessions** (Claude Code 2.1.358, `claude -p`, a small shop with one approved brief, "give it to the backend-engineer, then to the code-reviewer"; two sessions each, so an impression, not a rate):
+
+| Session | Test engineer called | How it went |
+|---|---|---|
+| 6.12.0 | one of two | the other ran `wave init`, never `wave start`, had the code written and reviewed, and said itself that there was no independent QA |
+| 6.12.0, the one with tests | yes | `wave verify` refused the copies of `stage-check`; the agent found its way round it |
+| 6.12.1 | both, beside the builder | `stage-check`, `verify` and `close` one after the other, no refusal of a copy |
+| 6.12.1, no block in CLAUDE.md, the skill not called | both, after the hint | the builder was called at once, the hint came beside the result, both then made the ledger and called the test engineer. Late, so the cases were written after the code |
+
+**Considered and left out:** a refusal or a block (the owner wants none); commits on another branch by git plumbing without a copy (nobody can test what they commit); a reminder after compaction (compaction was not the cause: the session that did it right was compacted as often). Bring the last one up again only if a ledger is still skipped with this version.
+
+**Known limit.** Two waves that change the same file: the copy holds the lines of both, and the script only names the file.
+
 ## Drawing only what nobody can see yet (6.12.0, 2026-12-25)
 
 **Cause.** Once Phase A ran, every screen was drawn: `storyboard.json`, the generated page, a click-through and up to three rounds of two reviews, 25 to 85 minutes in the waves looked at. The owner asked for a way to skip it that is decided by a method: not "the screen is simple", but "the product has all of it already". A new screen can qualify, a single button may not.
