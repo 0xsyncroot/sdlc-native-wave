@@ -3,7 +3,7 @@ import * as assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { test } from "node:test";
-import { has, lacks, node, put, type Ran, read, run, SKILL, tmp, WAVE } from "./lib.js";
+import { BRIEF, has, lacks, node, put, type Ran, read, REPO, run, SKILL, tmp, WAVE } from "./lib.js";
 import { BRIEF_MD } from "./wave-fixture.js";
 
 const W = ".wave/pay-table";
@@ -14,6 +14,14 @@ function repo(task = BRIEF_MD): string {
   put(path.join(R, W, "task.md"), task);
   return R;
 }
+/** The same after `wave start`: one stage at work. */
+function started(book: Record<string, unknown> = {}): string {
+  const R = repo();
+  put(path.join(R, W, "wave.json"), JSON.stringify({ slug: "pay-table", rules: 6, review_mode: "auto", stages: { S1: { owners: { api: ["a.py"] }, ac: ["AC-1"] } }, running: ["S1"], verified: {}, ...book }));
+  return R;
+}
+/** The command of the skill's own hook. */
+const hookOf = (): string => /matcher: "Agent\|SendMessage\|Workflow"[\s\S]*?command: '([^'\n]+)'/.exec(read(path.join(SKILL, "SKILL.md")))![1]!;
 const card = (R: string, tool = "AskUserQuestion", cwd = R): Ran =>
   node(WAVE, ["guard"], { cwd: R, input: JSON.stringify({ hook_event_name: "PreToolUse", tool_name: tool, cwd, tool_input: { questions: [{ question: "How do we go on?" }] } }) });
 
@@ -110,7 +118,7 @@ test("a workflow that writes product code goes out, with what the ledger needs a
 });
 
 test("other missions pass", () => {
-  const R = repo();
+  const R = started();
   for (const s of ["Write the failing test first, then the code. Run the tests of your files.", "Never run tests against the production database.", "Don't run the tests concurrently.",
     "Do not edit the tests to make them pass.", "The latest test run is in evidence/checks.", "Không sửa test để cho qua.", "Kiểm tra lại, không chạy lệnh git.",
     "Never skip tests.", "Không được bỏ qua test nào.", "Do not start the server yourself, the tests start it.", "Never do a broad refactor while the tests are red.",
@@ -133,7 +141,7 @@ test("a reviewer called with a name, which makes it a member of the team, gets a
     assert.equal(r.code, 0, r.out);
     return r.stdout.trim() ? JSON.parse(r.stdout).hookSpecificOutput.additionalContext : "";
   };
-  const R = repo(), roles = JSON.parse(read(path.join(SKILL, "roles.json"))) as Record<string, { kind: string; title: string }>;
+  const R = started(), roles = JSON.parse(read(path.join(SKILL, "roles.json"))) as Record<string, { kind: string; title: string }>;
   for (const [role, { kind, title }] of Object.entries(roles)) {
     const judges = kind === "review" || kind === "verification", text = said(R, { subagent_type: role, name: "x-1" });
     assert.equal(text !== "", judges, role);
@@ -185,4 +193,81 @@ test("a cut-short research prompt goes out with what it leaves out", () => {
   assert.equal(say("How does the total get from /srv/app/a.py to the report?", {}, later), "");
   has(say("How does the total get to the report?", {}, later), PLACE);
   assert.equal(say("Find out how shipping works.", {}, tmp()), "", "no wave");
+});
+
+test("work between the approval and wave init is seen, and every command names the next step", () => {
+  const R = repo(), wave = (...args: string[]): Ran => node(WAVE, args, { cwd: R });
+  put(path.join(R, W, "intent/raw.md"), "Preserve item order");
+  for (const out of [wave("list", "--open").stdout, wave("status", "pay-table").stdout, wave("next", "pay-table").stderr]) {
+    for (const part of ["pay-table · approved, but it has no ledger", "wave init pay-table", "wave start pay-table S1"]) has(out, part);
+    lacks(out, "ENOENT");
+  }
+  assert.notEqual(wave("next", "pay-table").code, 0);
+  const lint = node(BRIEF, ["lint", path.join(R, W, "task.md"), "--final"], { cwd: R });
+  assert.equal(lint.code, 0, lint.out);
+  has(lint.stdout, "Next: wave init pay-table");
+  put(path.join(R, W, "STATUS.md"), "Tier M — active\n"); // a wave of a release that wrote no LAYOUT and no ledger
+  has(wave("status", "pay-table").stdout, "Legacy wave");
+});
+
+test("a build no script sees, and a review while nobody writes test cases, get a short hint", () => {
+  const call = (R: string, role: string): string => warned(R, "Agent", { subagent_type: role, prompt: "Work on pay-table." });
+  const gap = call(repo(), "backend-engineer");
+  for (const part of ["no ledger", "wave init pay-table", "nothing was stopped"]) has(gap, part);
+  assert.ok(gap.length < 420, `${gap.length} characters`);
+  has(call(repo(), "code-reviewer"), "no ledger");
+  has(call(started({ running: [] }), "frontend-engineer"), "No stage of pay-table is started");
+  assert.equal(call(started(), "backend-engineer"), "", "a builder of a started stage");
+  has(call(started(), "code-reviewer"), "Nobody has written the test cases of pay-table");
+  for (const role of ["test-engineer", "business-analyst", "Explore"]) assert.equal(call(started(), role), "", role);
+  const begun = started();
+  put(path.join(begun, ".qa/pay-table/testcases.yml"), "cases: []\n");
+  assert.equal(call(begun, "code-reviewer"), "", "somebody is at it");
+  assert.equal(call(started({ review_mode: "manual" }), "code-reviewer"), "", "manual");
+});
+
+test("the hint is about the wave of this session, or of the one the call names, never about somebody else's", () => {
+  const R = repo(), other = ".wave/till-report", ask = (session: string, prompt: string): string => {
+    const r = node(WAVE, ["guard"], { cwd: R, input: JSON.stringify({ tool_name: "Agent", cwd: R, session_id: session, tool_input: { subagent_type: "backend-engineer", prompt } }) });
+    return r.stdout.trim() ? JSON.parse(r.stdout).hookSpecificOutput.additionalContext : "";
+  };
+  put(path.join(R, other, "LAYOUT"), "2\n");
+  put(path.join(R, other, "task.md"), BRIEF_MD);
+  assert.equal(ask("s-1", "Build the list."), "", "two waves and no sign which one");
+  has(ask("s-1", `Build S1 of ${path.join(R, W)}/plan.md`), "pay-table is approved");
+  has(ask("s-1", "Build S1 of till-report."), "till-report is approved");
+  const as = (id: string, ...args: string[]): Ran => node(WAVE, args, { cwd: R, env: { ...process.env, CLAUDE_CODE_SESSION_ID: id } });
+  as("s-1", "resume", "pay-table");
+  as("s-2", "resume", "till-report");
+  as("s-3", "status", "till-report"); // looking at another session's wave is not working on it
+  has(ask("s-1", "Build the list."), "pay-table is approved");
+  has(ask("s-2", "Build the list."), "till-report is approved");
+  assert.equal(ask("s-3", "Build the list."), "");
+  const old = new Date(Date.now() - 5 * 24 * 3600 * 1000);
+  for (const f of ["LAYOUT", "task.md"]) fs.utimesSync(path.join(R, W, f), old, old);
+  has(ask("s-1", "Build the list."), "pay-table is approved"); // opened again after days
+});
+
+test("the hook of the skill is silent when settings.json holds the same one", () => {
+  const home = tmp(), skill = path.join(home, "skills/feature-wave"), R = repo();
+  fs.cpSync(SKILL, skill, { recursive: true });
+  const input = JSON.stringify({ tool_name: "Agent", cwd: R, tool_input: { subagent_type: "backend-engineer", prompt: "Build it." } });
+  const ask = (cmd: string): string => { const r = run("sh", ["-c", cmd], { cwd: R, env: { ...process.env, CLAUDE_CONFIG_DIR: home }, input }); assert.equal(r.code, 0, r.out); return r.stdout; };
+  has(ask(hookOf()), "no ledger");
+  const command = 'f="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/feature-wave/scripts/wave.mjs"; [ ! -f "$f" ] || node "$f" guard || true';
+  has(read(path.join(REPO, "src/install.ts")), command); // the one the installer writes
+  put(path.join(home, "settings.json"), JSON.stringify({ hooks: { PreToolUse: [{ matcher: "Agent|SendMessage|Workflow", hooks: [{ type: "command", command }] }] } }, null, 2));
+  assert.equal(ask(hookOf()).trim(), "");
+  has(ask(command), "no ledger");
+});
+
+test("a hint can never block: exit 2 is a refusal to Claude Code, whatever goes wrong in the script", () => {
+  const home = tmp(), R = repo(), script = path.join(home, "skills/feature-wave/scripts/wave.mjs");
+  const input = JSON.stringify({ tool_name: "Agent", cwd: R, tool_input: { subagent_type: "backend-engineer", prompt: "Build it." } });
+  // the script of another release beside this skill, one cut off in the middle, one that cannot start
+  for (const text of ['process.stderr.write("usage: wave\\n"); process.exit(2);', "const x = {", 'import "./gone.mjs";']) {
+    put(script, text);
+    assert.equal(run("sh", ["-c", hookOf()], { cwd: R, env: { ...process.env, CLAUDE_CONFIG_DIR: home }, input }).code, 0, text);
+  }
+  lacks(hookOf(), "guard --"); // an option is what an earlier script refuses
 });

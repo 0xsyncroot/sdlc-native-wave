@@ -96,7 +96,19 @@ export function qaDesign(d: Dict): { qa: string; why: null } | { qa: null; why: 
 export function qaPhase(d: Dict): string {
   if (tiered(d)) return "–";
   const { qa } = qaDesign(d);
-  return qa ? `✓ ${qa}` : "✗";
+  if (!qa) return "✗ no cases";
+  const { all, passed, off } = p0Of(qa);
+  return all && passed === all ? `✓ ${qa} (P0 ${passed}/${all} passed)` : `written, not all run: ${qa} (P0 ${passed}/${all} passed${off ? `, ${off} cannot run here` : ""})`;
+}
+/** The P0 cases of every stage: how many there are, passed in the latest collected run, and cannot run in this environment. */
+function p0Of(q: string): { all: number; passed: number; off: number } {
+  const stages: Dict[] = [...(qaStatus(q).get("stages") as Dict | null ?? new Dict()).values()], n = (k: string): number => stages.reduce((sum, s) => sum + ((s.get(k) as string[] | null) ?? []).length, 0);
+  return { all: n("p0"), passed: n("pass"), off: n("cannot_run") };
+}
+/** Of the stages given, those without a ready P0 case of their own: written for the first stage only, or filed under another one. */
+export function withoutP0(d: Dict, q: string, sids: string[]): string[] {
+  const stages = (qaStatus(q).get("stages") as Dict | null) ?? new Dict();
+  return sids.filter((s) => !((stages.get(s) as Dict | null)?.get("p0") as string[] | null)?.length && !truthy((d.at("stages").at(s) as Dict).get("limit")));
 }
 
 /** 5.3: the stage's P0 test cases (`stage: Sn`, priority P0, ready) have passed in a collected QA run (the stage smoke). */

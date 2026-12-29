@@ -1,7 +1,7 @@
 /** Git: the base of the wave, the files changed since, and which of them the plan declares or explains. */
 import * as path from "node:path";
 import { escape, fullmatch, search, sorted, splitlines, strip } from "../lib/py.js";
-import { hashFile, layout, P, ROOT, run } from "./base.js";
+import { check, hashFile, layout, P, ROOT, run } from "./base.js";
 import { writers } from "./touch.js";
 import { children, ChildFailed, Dict, dict, errText, exists, glob, isChildError, isDir, isFile, isRefusalOrOs, loads, nameOf, parent, read, Refusal, tidy, truthy, under } from "./values.js";
 
@@ -15,6 +15,24 @@ export function gitState(repo: string): Dict {
   return dict({
     base: ask(["rev-parse", "--verify", "HEAD"], (o) => strip(o), "(no commits)"),
     dirty: ask(["status", "--porcelain"], (o) => splitlines(o).length, null),
+    branch: branchOf(repo),
+  });
+}
+/** The branch a repo stands on, or null on a bare commit and without git. */
+export function branchOf(repo: string): string | null {
+  try { return strip(run("git", "-C", repo, "symbolic-ref", "--short", "-q", "HEAD")) || null; } catch (e) { if (isChildError(e)) return null; throw e; }
+}
+/**
+ * Somebody switched the branch under this wave: git takes the unfinished files along, the prints of the build stay the same, and
+ * `wave diff` and a commit then mean another branch. A line for each repo; none for a wave begun before 6.12.1 or on its own branch.
+ */
+export function branchMoved(d: Dict): string[] {
+  const repos = [...d.get("repos", new Dict()) as Dict].map(([k, v]): [string, string | null] => [k, v.get("branch") ?? null]);
+  return (repos.length ? repos : [[".", d.get("branch") ?? null] as [string, string | null]]).flatMap(([name, was]) => {
+    const is = was ? branchOf(repoOf(name)) : null;
+    if (!was || is === was || is === `feature/${d.at("slug")}`) return [];
+    return [`Note: ${name === "." ? "this folder" : name} is on ${is ?? "no branch"} now and was on ${was} when the wave began. Not your doing? Another session switched it: ` +
+      "ask it (SendMessage) before you commit, compare or test here, and go on in your own copy meanwhile (wave copy)"];
   });
 }
 
@@ -35,6 +53,8 @@ function basesOf(d: Dict): [string, string | null][] {
   const repos = [...d.get("repos", new Dict()) as Dict].map(([k, v]): [string, string | null] => [k, v.get("base")]);
   return repos.length || !truthy(d.get("base")) ? repos : [[".", d.at("base")]];
 }
+/** The commit one repo of the wave stood at when it began. */
+export const baseOf = (d: Dict, name: string): string | null => { const b = basesOf(d).find(([n]) => n === name)?.[1] ?? null; return isCommit(b) ? b : null; };
 /** The text a file had when the wave began; null when it was not there, or without a git base. */
 export function atBase(d: Dict, file: string): string | null {
   const [name, base] = basesOf(d).find(([n]) => n === "." || file.startsWith(n + "/")) ?? [];
@@ -192,6 +212,16 @@ export function sharedFiles(d: Dict): Map<string, string> {
 export function ownChanges(d: Dict): string[] | null {
   const changed = changedFiles(d), pre: Dict = d.get("preexisting", new Dict()), known = declared(d);
   return changed && sorted([...changed].filter((f) => known.has(f) && !(pre.has(f) && pre.at(f) === fileHash(f))));
+}
+
+/** The wave's own changed files in one repo, from that repo's folder. None is refused, unless the caller can go on without (`none`). */
+export function ownIn(d: Dict, repo: string | null, none = false): string[] {
+  const own = ownChanges(d), repos = [...(d.get("repos", new Dict()) as Dict).keys()] as string[];
+  check(own !== null, "No git base was recorded at init: name the files by hand");
+  check(!repos.length || (repo !== null && repos.includes(repo)), `Name the repo: --repo ${repos.join(" | --repo ")}`);
+  const list = repos.length ? own.filter((x) => x.startsWith(repo + "/")).map((x) => x.slice(repo!.length + 1)) : own;
+  check(none || list.length, `Nothing to commit${repos.length ? ` in ${repo}` : ""}: this wave changed none of its files there. Leave the commit out`);
+  return list;
 }
 
 export function scopeProblem(d: Dict, left = undeclared(d)): string | null {

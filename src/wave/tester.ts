@@ -4,18 +4,26 @@
  */
 import * as path from "node:path";
 import { layout, P, QA, ROLES, ROOT, tiered, v2 } from "./base.js";
-import { qaDesign, qaSlugs } from "./qa.js";
+import { qaDesign, qaPhase, qaSlugs, withoutP0 } from "./qa.js";
 import { stagesOf, teamsHere } from "./stages.js";
-import { Dict, dict, exists } from "./values.js";
+import { Dict, dict, dumps, exists } from "./values.js";
 
 /** Waves whose stages need test cases (`wave verify`). */
 const tested = (d: Dict): boolean => v2(d) && !tiered(d) && (d.get("rules", 1) as number) >= 3;
 const linked = (d: Dict): string => { try { return qaSlugs(d.at("slug"))[0] ?? d.at("slug"); } catch { return d.at("slug"); } };
 const named = (q: string): string => `td-${q}`.slice(0, 64);
 
+/** Why the cases are not ready, or which stage at work has none of its own. */
+function missing(d: Dict): string | null {
+  const { qa, why } = qaDesign(d);
+  if (!qa) return why;
+  const bare = withoutP0(d, qa, (d.at("running") as string[]).filter((s) => !d.at("verified").has(s)));
+  return bare.length ? `no ready P0 case with \`stage: ${bare.join(", ")}\` in .qa/${qa}/testcases.yml` : null;
+}
+
 /** What is missing in the test cases, with the call for whoever writes them. Null when they are ready. `begun`: somebody is or was at it. */
 export function testDesign(w: string, d: Dict): { why: string; begun: boolean; call: Dict } | null {
-  const why = tested(d) ? qaDesign(d).why : null;
+  const why = tested(d) ? missing(d) : null;
   if (!why) return null;
   const q = linked(d), dir = path.join(ROOT, ".qa", q), note = path.join(dir, "handoff", `${named(q)}.md`), left = [...stagesOf(d)].filter(([s]) => !d.at("verified").has(s));
   const who = (st: Dict): string => [...(st.at("owners") as Dict).keys()].map((o: string) => `${o} (${o === "lead" ? "the lead" : ROLES().at((st.get("dispatch", new Dict()) as Dict).get(o)?.get("role") ?? "software-engineer").at("title")})`).join(", ");
@@ -36,9 +44,14 @@ export function testDesign(w: string, d: Dict): { why: string; begun: boolean; c
 }
 
 /** What the lead sends the test engineer when a built stage goes to its checks. */
-export function testRun(d: Dict, sid: string, run: string, again: boolean): string | null {
+export function testRun(w: string, d: Dict, sid: string, run: string, again: boolean): string | null {
   if (!tested(d)) return null;
-  const q = linked(d), { why } = qaDesign(d), last = ![...stagesOf(d).keys()].some((s) => s !== sid && !d.at("verified").has(s));
+  const design = testDesign(w, d);
+  if (design && !design.begun) {
+    return "Nobody has written the test cases, and wave verify needs them. Send this at the same time as the call above; the engineer writes the cases of this stage first and then runs them. " +
+      `App: ${run}\n${dumps(design.call, { ascii: false, indent: 2 })}`;
+  }
+  const q = linked(d), why = design?.why, last = ![...stagesOf(d).keys()].some((s) => s !== sid && !d.at("verified").has(s));
   const job = again
     ? `The repairs of ${sid} are in: run the failed cases again and those the repair can reach (qa.mjs select ${q})`
     : `Stage ${sid} is built: use it freely, then run its cases${last ? " and, because it is the last stage, every other ready case" : ""}`;
@@ -49,6 +62,7 @@ export function testRun(d: Dict, sid: string, run: string, again: boolean): stri
 
 /** The test engineer's line among those of the stages at work. */
 export const testLine = (w: string, d: Dict): string[] => {
-  const t = testDesign(w, d);
+  const t = testDesign(w, d), runs = t || !tested(d) ? "" : qaPhase(d);
+  if (runs.startsWith("written")) return [`- ${named(linked(d))} · ${ROLES().at("test-engineer").at("title")} · cases ${runs}`];
   return t ? [`- ${named(linked(d))} · ${ROLES().at("test-engineer").at("title")} · ${t.why}`, `  → without a live agent: wave next ${d.at("slug")} prints its call`] : [];
 };

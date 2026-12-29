@@ -16,8 +16,9 @@ import { seats, takeOver } from "./resume.js";
 import { testDesign } from "./tester.js";
 import { indexWrite } from "./rounds.js";
 import { ruleNote } from "./rules.js";
+import { copyOut } from "./copy.js";
 import { copyHome } from "./trees.js";
-import { changedFiles, childRepos, declared, fileHash, gitState, hashes, isCommit, newFiles, othersFiles, ownChanges, repoOf, scopeProblem, sharedFiles, undeclared, unowned } from "./scope.js";
+import { branchMoved, changedFiles, childRepos, declared, fileHash, gitState, hashes, isCommit, newFiles, othersFiles, ownIn, repoOf, scopeProblem, sharedFiles, undeclared, unowned } from "./scope.js";
 import {
   acRows, artifacts, auditFiles, auditVerdict, bound, buildCheck, buildId, criteriaOf, dependencies, FAILURE_CLASSES, fingerprint, fresh, inTeam, keepOf, ledgerless, product, missionScreens,
   p0Level, phases, ready, refs, reviewNames, SEVERITIES, severity, snaps, specCheck, specRows, stageAudits, stagesOf, startable, teammates, uncited, unrepaired, validate,
@@ -77,8 +78,8 @@ function initialize(w: string, a: Values): Dict {
     if (EDITION === "enterprise") specGuard(w, d); // the baseline starts at init, on the --fast lane too
   }
   if (!truthy(d.at("repos"))) {
-    const base = gitState(ROOT).get("base");
-    if (isCommit(base)) d.set("base", base);
+    const git = gitState(ROOT), base = git.get("base");
+    if (isCommit(base)) d.update(dict({ base, branch: git.get("branch") }));
   }
   const begun = findall("`([^`]+)`", search(String.raw`Changed so far:(.*)$`, text, "m")?.[1] ?? ""); // direct work that became this wave
   d.set("preexisting", hashes([...(changedFiles(d) ?? [])].filter((f) => !begun.includes(f)))); // dirty before the wave: not its change
@@ -193,11 +194,7 @@ function diff(d: Dict): void {
  * list is an error: git would take it for "no list given" and commit whatever is staged, another session's files too.
  */
 function files(w: string, d: Dict, repo: string | null): void {
-  const own = ownChanges(d), repos = [...(d.get("repos", new Dict()) as Dict).keys()] as string[];
-  check(own !== null, "No git base was recorded at init: name the files by hand");
-  check(!repos.length || (repo !== null && repos.includes(repo)), `Name the repo: --repo ${repos.join(" | --repo ")}`);
-  const list = repos.length ? own.filter((x) => x.startsWith(repo + "/")).map((x) => x.slice(repo!.length + 1)) : own;
-  check(list.length, `Nothing to commit${repos.length ? ` in ${repo}` : ""}: this wave changed none of its files there. Leave the commit out`);
+  const list = ownIn(d, repo);
   const delivered = (): boolean => {
     try { return d.get("build_id") === buildId(w, d); } catch (e) { if (isRefusalOrOs(e)) return false; throw e; }
   };
@@ -209,7 +206,7 @@ function files(w: string, d: Dict, repo: string | null): void {
 /** A file two open waves of this folder both own: a hint while it is still cheap to plan around. */
 function meeting(d: Dict): void {
   const both = [...sharedFiles(d)];
-  if (both.length) print(`Note: also owned by another open wave in this folder: ${both.slice(0, 8).map(([f, o]) => `${f} (${o})`).join(", ")}${both.length > 8 ? " …" : ""}. Do these one after the other, or give one wave a worktree (side-by-side.md).`);
+  if (both.length) print(`Note: also owned by another open wave in this folder: ${both.slice(0, 8).map(([f, o]) => `${f} (${o})`).join(", ")}${both.length > 8 ? " …" : ""}. Agree with the other session who goes first there (side-by-side.md).`);
 }
 
 function planStage(d: Dict, sid: string, a: Values): void {
@@ -680,6 +677,7 @@ export function operate(w: string, a: Values): void {
     print(bullets(retroProblems(w, d)) || "Retro: done");
     return;
   }
+  if (!truthy(d.get("closed")) && ["status", "resume", "start", "snapshot", "stage-check", "verify", "build-id", "diff", "files", "close"].includes(c)) for (const line of branchMoved(d)) eprint(line);
   if (c === "status" || c === "resume" || c === "report") {
     if (d.at("task") !== digest(P(w, "task"))) print("WARNING: task.md changed. Reconcile the approved brief.");
     print(c === "report" ? report(w, d) : summary(w, d));
@@ -687,7 +685,7 @@ export function operate(w: string, a: Values): void {
     budget(d);
     return;
   }
-  check(!truthy(d.get("closed")) || ["accept", "released", "next", "return", "miss", "build-id", "diff", "files"].includes(c), "Wave closed");
+  check(!truthy(d.get("closed")) || ["accept", "released", "next", "return", "miss", "build-id", "diff", "files", "copy"].includes(c), "Wave closed");
   if (c === "rebrief") return rebrief(w, d, a);
   check(digest(P(w, "task")) === d.at("task"), "Approved brief changed. A requirement repair: wave rebrief after a new approval; new scope: a new brief.");
   if (c === "trace") return traceCmd(w, d, a as TraceOptions);
@@ -705,6 +703,9 @@ export function operate(w: string, a: Values): void {
     case "next": print(dumps(nextActions(w, d), { ascii: false, indent: 2 })); return;
     case "diff": return diff(d);
     case "files": return files(w, d, a.repo);
+    case "copy":
+      copyOut(d, a.repo, a.to, a.branch);
+      return save(path.join(w, "wave.json"), dumps(d, { ascii: false, indent: 2 }) + "\n"); // its output is the path alone
     case "build-id": {
       if (a.files) return print(product(d).map(([f, h]) => `${h}  ${f}`).join("\n"));
       const id = buildId(w, d), { own, others } = unowned(d);

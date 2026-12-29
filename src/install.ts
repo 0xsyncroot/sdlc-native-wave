@@ -479,14 +479,20 @@ function planSettings(target: string, removed: Set<string>, keepLegacy: boolean)
 // ---------------------------------------------------------------- the switch for Agent Teams
 const TEAMS = "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS";
 const isOn = (v: unknown): boolean => /^(?:1|true|yes|on)$/i.test(text(v) ?? "");
-/** No hook of a skill or an agent file runs for a team member, one in settings.json does (tried in 2.1.357). Each passes when its script is gone. */
+/**
+ * No hook of a skill or an agent file runs for a team member, nor in a session that was closed and opened again; one in settings.json does
+ * (tried in 2.1.357 and 2.1.358). Each passes when its script is gone, and the one that only gives hints also when its script fails:
+ * exit 2 means "block" to Claude Code, and a script of another version answers an unknown word that way.
+ */
 const TEAM_HOOKS: [event: string, matcher: string | null, script: string, command: string][] = [
   ["PreToolUse", "Write|Edit", "wave-guard.sh", 'f="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/feature-wave/scripts/wave-guard.sh"; [ ! -f "$f" ] || sh "$f"'],
+  ["PreToolUse", "Agent|SendMessage|Workflow", "wave.mjs", 'f="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/feature-wave/scripts/wave.mjs"; [ ! -f "$f" ] || node "$f" guard || true'],
   ["TeammateIdle", null, "wave.mjs", 'f="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/feature-wave/scripts/wave.mjs"; [ ! -f "$f" ] || node "$f" idle'],
 ];
 const hooksIn = (data: Json, event: string): Json[] => { const l = dict(dict(data).get("hooks")).get(event); return Array.isArray(l) ? l : []; };
 const isTeamHook = (h: Json): boolean => isDict(h) && TEAM_HOOKS.some(([, , , c]) => h.get("command") === c);
-const hasTeamHooks = (data: Json): boolean => TEAM_HOOKS.every(([event, , , c]) => hooksIn(data, event).some((g) => { const l = dict(g).get("hooks"); return Array.isArray(l) && l.some((h) => dict(h).get("command") === c); }));
+const teamHooksIn = (data: Json): boolean[] => TEAM_HOOKS.map(([event, , , c]) => hooksIn(data, event).some((g) => { const l = dict(g).get("hooks"); return Array.isArray(l) && l.some((h) => dict(h).get("command") === c); }));
+const hasTeamHooks = (data: Json): boolean => teamHooksIn(data).every(Boolean);
 const settingsOf = (target: string): Json => { try { return parseJson(readLf(under(target, "settings.json"))); } catch { return null; } };
 /** Agent Teams are on for sessions of this folder, or in the shell this runs in. */
 const teamsOn = (target: string): boolean => isOn(process.env[TEAMS])
@@ -497,7 +503,7 @@ function askTeams(file: string, off: boolean): boolean | null {
   if (!isatty(0) || !isatty(1)) return null; // not process.stdin: touching it makes the terminal answer "try again" instead of waiting
   write("\nBuilders and test engineers work best as an agent team that talks to each other, an experimental feature of Claude Code.\n" +
     `For that ${file} gets, for all your projects:\n` + (off ? `  - the switch: "env": { "${TEAMS}": "1" }\n` : "") +
-    "  - two hooks: one notes which files a team member writes, one sends back a report that says DONE with open tasks or no evidence\n    (both do nothing in a project without a .wave folder; uninstall removes what was added)\nAdd them? [Y/n] ");
+    "  - three hooks: one notes which files a team member writes, one sends back a report that says DONE with open tasks or no evidence,\n    one tells the lead when a build starts that nobody will test, also after a session was closed and opened again\n    (they do nothing in a project without a .wave folder; uninstall removes what was added)\nAdd them? [Y/n] ");
   flush(); // the plan above it first
   const buf = Buffer.alloc(256);
   try {
@@ -781,14 +787,16 @@ function cmdInstall(target: string, a: Options): number {
   printPlan(plan, target);
   const st = loadState(target), settings = under(target, "settings.json"), off = !teamsOn(target), ready = !off && hasTeamHooks(settingsOf(target));
   // asked once: a "no" is remembered, --teams changes it
-  const teams = ready ? null : a.teams ?? (st.teams === "no" || a.dryRun ? null : askTeams(posix(settings), off));
+  // and a "yes" too: a hook that a later version adds comes with the upgrade, unless the others were taken out by hand
+  const agreed = !off && (st.teams ?? "").split(",").includes("hooks") && teamHooksIn(settingsOf(target)).some(Boolean);
+  const teams = ready ? null : a.teams ?? (st.teams === "no" || a.dryRun ? null : agreed || askTeams(posix(settings), off));
   let added = st.teams;
   if (teams) {
     const planned = plan.settings.get("settings.json"), file = planned ? { ...readTextFile(settings), text: decode(planned.data) } : readTextFile(settings);
     const had = new Set([...(st.teams && st.teams !== "no" ? st.teams.split(",") : []), "hooks", ...(off ? ["switch"] : []), ...(exists(settings) ? [] : ["file"])]);
     added = [...had].join(",");
     plan.settings.set("settings.json", { data: switchTeams(file, true, [...had])!, n: planned?.n ?? 0 });
-    print(`  settings.json: ${off ? `Agent Teams switched on (${TEAMS}), ` : ""}two hooks for team members`);
+    print(`  settings.json: ${off ? `Agent Teams switched on (${TEAMS}), ` : ""}the hooks for team members and for a build nobody tests`);
   } else if (teams === false) added = "no";
   else if (!ready) print(off ? "  Agent Teams are off: builders then run as plain subagents. Switch them on with --teams." : "  The hooks for team members are not in settings.json: add them with --teams.");
   if (!plan.copy.length && !plan.remove.length && !plan.restoreOrig.length && !plan.legacy.length && !plan.settings.size && plan.claude.data === null
@@ -1062,7 +1070,7 @@ function main(): number {
     .add("--adopt", { action: "true", help: "replace your own files at paths the package ships (put back by uninstall)" })
     .add("--keep-legacy", { action: "true", help: "leave 4.x/5.0 leftovers and their hooks in place" })
     .add("--no-claude-md", { action: "true", help: "do not touch CLAUDE.md" })
-    .add("--teams", { action: "true", help: "switch Agent Teams on and add two hooks for their members in settings.json (without this flag the installer asks once at a terminal)" })
+    .add("--teams", { action: "true", help: "switch Agent Teams on and add three hooks in settings.json (without this flag the installer asks once at a terminal)" })
     .add("--no-teams", { action: "true", help: "leave Agent Teams as they are and do not ask" });
   const v = ap.parse(process.argv.slice(2).filter((x) => x !== "--clean-legacy")); // 5.0.0 flag; now the default
   const a: Options = { stamp: v.stamp, dryRun: v.dry_run, force: v.force, adopt: v.adopt, keepLegacy: v.keep_legacy, noClaudeMd: v.no_claude_md, teams: v.teams ? true : v.no_teams ? false : null };

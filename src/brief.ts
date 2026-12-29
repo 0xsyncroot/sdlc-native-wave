@@ -6,6 +6,8 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { Parser, type Values } from "./lib/args.js";
+import { toLedger } from "./lib/next.js";
+import { noteSession } from "./lib/session.js";
 import { undrawn } from "./screens.js";
 import {
   cut, die, escape, exists, findall, finditer, fullmatch, HERE, isDir, isFile, isoZ, len, match, mkdirs, posix, print, re, relTo, repr, resolve, run,
@@ -163,6 +165,7 @@ function cmdInit(a: Values): void {
   }
   mkdirs(P(W, "judge"));
   mkdirs(path.dirname(P(W, "raw")));
+  noteSession(root, slug);
   const gd = under(root, ".wave", ".gdignore");
   if (!exists(gd)) writeText(gd, "");
   try {
@@ -455,6 +458,8 @@ function cmdLint(a: Values): number {
   for (const e of errs) print(`ERROR ${e}`);
   for (const w of warns) print(`warn  ${w}`);
   print(`${file}: ${errs.length} error(s), ${warns.length} warning(s)`);
+  const w = path.dirname(file), route = a.final && !errs.length ? header(read(file)).route : null;
+  if (route === "feature-wave" && path.basename(path.dirname(w)) === ".wave" && !exists(path.join(w, "wave.json"))) print(`Next: ${toLedger(path.basename(w))}`);
   return errs.length ? 1 : 0;
 }
 

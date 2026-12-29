@@ -261,6 +261,7 @@ describe("a wave from the brief to the close", () => {
       const { events } = JSON.parse(read(path.join(W, "wave.json"))) as { events: string[][] };
       assert.ok(events.some((e) => e[1]!.startsWith("trace plan")), JSON.stringify(events));
     }
+    wave("stage-check", "S1", "--env", "runtime-v1", "--run", "python3 items.py"); // what it keeps of the build must not stand in the way of verify and close
     const sig = wave("snapshot", "S1", "--env", "runtime-v1").split("\n").at(-1)!.trim();
     put(p("review", "code-S1.md"), `Snapshot: ${sig}\nNo defects found.\nVerdict: PASS\n`);
     put(p("checks", "ci"), `Snapshot: ${sig}\nResult: PASS\n`);

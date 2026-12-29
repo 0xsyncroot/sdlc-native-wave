@@ -385,7 +385,7 @@ Open one session per problem, in the CLI or in the desktop app, in the same proj
 - A session tells the other one by message before it touches a file that one works on (Claude Code passes messages between your sessions).
 - Closing a wave leaves the changes of the other waves alone and lists them.
 
-A wave of this edition is delivered as a draft pull request from `feature/<slug>`. That takes a branch of its own, so the wave builds in a git worktree unless your folder is already on that branch; the folder you opened stays as it is, and conflicts are solved in the worktree first. The commit comes when the wave is closed and tested, not after each stage.
+A wave of this edition is delivered as a draft pull request from `feature/<slug>`. When it is closed and tested, `wave copy` clones the repo into a folder outside your project and puts only this wave's files on that branch. The target branch is merged there, conflicts are solved and the tests run again, then the pull request goes out. The folder you opened keeps its branch, and the unfinished work of your other sessions is not in the pull request. The same copy serves a session whose program does not start because of what another one is changing.
 
 Sessions share the database and the ports in both cases. Two waves that change the same database go one after the other.
 

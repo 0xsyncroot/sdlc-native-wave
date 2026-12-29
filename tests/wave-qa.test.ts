@@ -214,13 +214,34 @@ test("new wave needs cases and smoke, and heeds a review of the cases", () => {
   has(p.proof(false), "testcases.md older than testcases.yml");
   p.qa("lint", SLUG);
   assert.deepEqual(next().map((x) => x.action), ["execute-or-verify"], "the cases are there");
+  has(p.cli("status"), `Tests written, not all run: ${SLUG} (P0 0/1 passed)`); // cases nobody ran are no tested build
+  has(p.cli("resume"), "Test Engineer · cases written, not all run");
   has(p.proof(false), "stage smoke: P0 test case(s) of S1 not passing");
   q.write("testcases.md", "hand edit\n");
   has(p.proof(false), "testcases.md edited by hand");
   p.qa("lint", SLUG);
   has(p.proof(false), "stage smoke: P0 test case(s) of S1 not passing");
   p.passRun("smoke-1", cases);
+  has(p.cli("status"), `Tests ✓ ${SLUG} (P0 1/1 passed)`);
   p.proof();
+});
+
+test("a stage at work without a P0 case of its own is named, and stage-check hands out the call nobody made", () => {
+  const p = new Project();
+  p.autoQa = false;
+  p.init();
+  p.cli("start", "S1");
+  p.root.write("items.py", "items=[2,1] # kept");
+  p.cli("stage-check", "S1", "--env", "dev", "--run", "python3 items.py");
+  for (const part of ["Nobody has written the test cases", '"subagent_type": "test-engineer"', "App: python3 items.py"]) has(p.beside, part);
+  p.autoQa = true;
+  p.fixtureCases();
+  p.autoQa = false;
+  const q = p.q(), doc: Json = JSON.parse(q.read("testcases.yml"));
+  doc.cases[0].stage = "S2"; // filed under another stage
+  q.write("testcases.yml", JSON.stringify(doc));
+  p.qa("lint", SLUG);
+  has(JSON.stringify(JSON.parse(p.cli("next"))), "stage: S1");
 });
 
 /** A case anyone can run and judge the same way: one goal, actions in steps, a checkable result, known data. */

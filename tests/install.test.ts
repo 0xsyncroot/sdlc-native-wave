@@ -388,7 +388,7 @@ test("the switch for Agent Teams: only on a yes, and uninstall takes back what t
     put(path.join(own, "settings.json"), text);
     has(fw(SOLO, own, ["check"], quiet).stdout, "WARN  Agent Teams: on, without the hooks");
     exited(fw(SOLO, own, ["--teams"], quiet), 0);
-    assert.equal(commands(settings(own)).length, 3);
+    assert.equal(commands(settings(own)).length, 4);
     exited(fw(SOLO, own, ["uninstall"], quiet), 0);
     assert.equal(read(path.join(own, "settings.json")), text);
   });

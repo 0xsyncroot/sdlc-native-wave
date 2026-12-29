@@ -2,7 +2,7 @@
  * Who changed a file: .wave/touched.log, one line per Write or Edit (`<epoch> TAB <session> TAB <path from the project folder>`).
  * wave-guard.sh appends to it for the lead and the writing agents, from the input Claude Code gives a hook. A session
  * belongs to a wave when it wrote into that wave's folder. Git cannot tell sessions of one folder apart, so this is the
- * only record. A change made by a shell command is not in it, nor one by a member of an agent team without the hook in settings.json: no line means "unknown",
+ * only record. The wave commands of a lead and `brief.mjs init` add a line for their wave too: a lead may never use Write in it. A change made by a shell command is not in it, nor one by a member of an agent team without the hook in settings.json: no line means "unknown",
  * never "not ours". For a team scope.ts also reads the handoffs.
  */
 import * as path from "node:path";
@@ -14,6 +14,12 @@ function lines(): Line[] {
   const log = path.join(ROOT, ".wave", "touched.log");
   return (exists(log) ? read(log) : "").split("\n").map((l) => l.split("\t")).filter((x) => x.length === 3 && Number(x[0]) > 0)
     .map(([when, session, file]) => [Number(when), session!, file!]);
+}
+
+/** The waves a session wrote into or worked on with a wave command, the last one at the end. */
+export function sessionWaves(session: string): string[] {
+  const mine = lines().filter(([, s, f]) => s === session && f.startsWith(".wave/")).map(([, , f]) => f.split("/")[1]!);
+  return mine.filter((s, i) => mine.lastIndexOf(s) === i);
 }
 
 export interface Writers {

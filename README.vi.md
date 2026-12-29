@@ -342,15 +342,15 @@ Agent team dừng khi bạn đóng phiên, nhưng code, các task đã xong và 
 
 Bạn có thể mở mỗi việc một phiên, trong cùng thư mục dự án, dùng CLI hay app desktop đều được.
 
-Kết quả của mỗi wave là một pull request nháp từ nhánh `feature/<slug>`. Vì cần nhánh riêng, đến lúc build wave làm trong một git worktree, tức là một thư mục khác của cùng repo. Thư mục bạn đang mở không bị đụng tới và không bị đổi nhánh. Nếu thư mục đó đã ở sẵn nhánh của wave thì agent làm luôn tại chỗ. Có conflict thì agent xử lý trong worktree trước khi gửi pull request. Agent chỉ commit code khi wave đã test và đóng xong, không commit sau từng stage.
-
-Khi hai phiên cùng làm trong một thư mục, chúng tránh nhau thế này:
+Các phiên cùng sửa code trong thư mục đó và không phiên nào đổi nhánh của nó. Chúng tránh nhau thế này:
 
 - Mỗi wave ghi rõ file nào là của mình. Agent chạy `wave list --open` để thấy các wave đang mở và file nào có hai wave cùng định sửa.
 - Trước khi sửa file mà phiên khác đang làm, phiên này nhắn cho phiên kia. Claude Code chuyển tin nhắn giữa các phiên của bạn.
 - Đóng một wave thì thay đổi của wave khác được giữ nguyên.
 
-Dù làm cách nào, các phiên vẫn dùng chung database và cổng mạng. Hai wave cùng đổi một database thì nên làm lần lượt.
+Kết quả của mỗi wave là một pull request nháp từ nhánh `feature/<slug>`. Khi wave đã test và đóng xong, lệnh `wave copy` clone repo ra một thư mục bên ngoài dự án và chỉ chép file của wave này vào đó, trên nhánh riêng. Agent merge nhánh đích, xử lý conflict và chạy lại test ở bản chép này rồi mới mở pull request. Nhờ vậy thư mục bạn đang mở giữ nguyên nhánh, còn code dở dang của các phiên khác không lọt vào pull request. Phiên nào không chạy được chương trình vì phiên khác đang sửa dở cũng dùng bản chép như thế để test.
+
+Các phiên vẫn dùng chung database và cổng mạng. Hai wave cùng đổi một database thì nên làm lần lượt.
 
 ## Luồng 4 · Test kết quả
 
