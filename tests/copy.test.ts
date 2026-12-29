@@ -3,11 +3,13 @@ import * as assert from "node:assert/strict";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { test } from "node:test";
-import { has, lacks, node, put, type Ran, read, run, tmp, WAVE } from "./lib.js";
+import { has, lacks, node, put, type Ran, read as raw, run, tmp, WAVE } from "./lib.js";
 import { BRIEF_MD } from "./wave-fixture.js";
 
 const ID = ["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false"];
 const git = (cwd: string, ...args: string[]): string => { const r = run("git", [...ID, "-C", cwd, ...args]); assert.equal(r.code, 0, r.out); return r.stdout; };
+/** Text without the line ends that git turns round in a checkout on Windows. */
+const read = (p: string): string => raw(p).replaceAll("\r\n", "\n");
 const NL = (n: number, change: Record<number, string> = {}): string => Array.from({ length: n }, (_, i) => `${change[i] ?? `line ${i}`}\n`).join("");
 
 /** A project folder that is no repository itself, with the repo `be`, its remote, a ledger over it and another session's unfinished work. */
