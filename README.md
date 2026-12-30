@@ -426,6 +426,43 @@ How the techniques look on the shipping example:
 
 **Few cases, each with a job.** One feature mostly needs three to ten. They follow the way the feature is used, not the list of criteria: a **flow** from start to end that checks everything on its way, one **table** for a rule with values, and the **old flows** the change can reach. A case stays only if somebody can name the wrong build that it alone would catch. When a defect is found, the agent first corrects the test that should have caught it. A new test is allowed only when none covers the behaviour, and it must fail on the broken build and pass on the fixed one. After a fix, only the failed cases and their neighbours run; the whole set runs once more on the final build.
 
+### How the tests are written and run
+
+A test case is a sentence. The test is a script that does what the sentence says. The same agent works in four steps:
+
+1. **Use the app first.** It goes through whole journeys like a person would: back and forth, twice, as somebody else, with odd text. This is about a third of the work.
+2. **Read the real page.** It opens the screen in the state that the case needs and reads the roles, names and texts that the browser reports. It looks at a picture only for what text cannot show, such as the layout.
+3. **Write the script.** One test for each case, and one for each row of a table, marked with the ID of the case. The script finds a button by its name, as a person does. Then it checks what the screen shows and what was stored.
+4. **Run it on the real app,** with test data of its own. From here on no agent judges: the script decides between pass and fail.
+
+| What is tested | How |
+|---|---|
+| Web | [Playwright](https://playwright.dev/docs/best-practices) in a real browser, at every screen size that the case names |
+| API, job, command line | Playwright without a browser: real HTTP calls and real commands |
+| Android | The emulator through `adb`. The agent writes down the result, with a picture |
+
+Row 2 of the boundary values above could look like this:
+
+```ts
+test('TC-W-001 row 2: exactly ₫500,000', { tag: ['@TC-W-001', '@P0'] }, async ({ page }) => {
+  await page.goto('/cart');
+  await page.getByLabel('Quantity').fill('5');                        // 5 × ₫100,000
+  await expect(page.getByText('Shipping: ₫0')).toBeVisible();         // what the customer sees
+  await page.getByRole('button', { name: 'Place order' }).click();
+  await expect.poll(() => db.shippingOfLastOrder()).toBe(0);          // what was stored
+});
+```
+
+**Why trust such a script?** Some of it a script enforces, the rest needs somebody who looks:
+
+| What could go wrong | What prevents it |
+|---|---|
+| The test repeats what the code does | The expected result is worked out from the approved rule before the run |
+| The expected result is bent until the test passes | A script refuses a result that was changed after a run without a reason. To repair a test, the agent may change only how a button is found or how long the test waits |
+| A case or a row is never run | A script compares cases, rows and results. What did not run is no pass |
+| A pass without proof | Each pass keeps its picture or its data |
+| The test runs, but checks less than the case says | **No script can see this.** The writer asks of each line: would the test fail if the value were missing, in the wrong place or a different one? A QA Engineer who did not write the tests then tries every stage on the real app |
+
 ### How it is challenged
 
 ![One test engineer writes cases from the approved rules, a script checks coverage, then the same agent uses the running app freely and runs the cases. Defects are repaired and tested again.](https://raw.githubusercontent.com/0xsyncroot/sdlc-native-wave/main/docs/images/skill-page/challenge-5-qa.svg)
@@ -442,7 +479,7 @@ No wave is needed for this. Say what to test:
 /acceptance-testing the refund page, before Friday's release
 ```
 
-One agent reads what the feature should do and first uses it freely, the way people would. Then it writes a table of checks with real values: at each limit, as another person, after a second change, after a refusal. It ends with a numbered list of faults. The table and one test file stay in `.qa/`, and you can run the file again after every fix. Ask for written test cases, defect files or an HTML report when somebody needs them.
+One agent reads what the feature should do and first uses it freely, the way people would. Then it writes a table of checks with real values: at each limit, as another person, after a second change, after a refusal. It ends with a numbered list of faults. The table and one test file stay in `.qa/`, and you can run the file again after every fix. When later versions are to be tested with it too, say so: a second agent then reads the file again, rule by rule, and adds what it would miss. Ask for written test cases, defect files or an HTML report when somebody needs them.
 
 ## Flow 5 · Keep the lessons
 

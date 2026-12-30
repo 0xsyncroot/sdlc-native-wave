@@ -386,6 +386,45 @@ Ngoài ra, agent dò xem đoạn code vừa đổi còn được dùng ở nhữ
 
 Case nào không chỉ ra được "làm sai kiểu này thì chỉ mình nó phát hiện" thì bỏ.
 
+### Viết và chạy test thế nào
+
+Test case là câu chữ. Test là script làm đúng theo câu chữ đó. Vẫn agent ấy làm, lần lượt bốn việc:
+
+1. **Dùng thử app trước.** Đi hết từng luồng như người dùng thật: bấm tới bấm lui, làm hai lần, đổi sang người khác, gõ chữ lạ. Phần này chiếm khoảng một phần ba công sức.
+2. **Đọc trang thật.** Mở đúng màn hình ở đúng trạng thái mà case cần, rồi đọc xem trên đó có những nút nào, tên gì, chữ gì. Chỉ nhìn ảnh khi chữ không nói lên được, chẳng hạn bố cục bị vỡ.
+3. **Viết script.** Mỗi case một test, bảng có bao nhiêu dòng thì bấy nhiêu test, test nào cũng gắn mã của case. Script tìm nút theo tên như người dùng, rồi kiểm cả thứ hiện trên màn hình lẫn thứ được lưu lại.
+4. **Chạy trên app thật,** bằng dữ liệu test riêng. Từ đây không còn agent nào phán xét: đạt hay hỏng là do script.
+
+| Test cái gì | Bằng gì |
+|---|---|
+| Web | [Playwright](https://playwright.dev/docs/best-practices) trên trình duyệt thật, ở mọi cỡ màn hình mà case yêu cầu |
+| API, job, dòng lệnh | Playwright không mở trình duyệt: gọi HTTP thật, chạy lệnh thật |
+| Android | Máy ảo, điều khiển qua `adb`. Agent ghi lại kết quả kèm ảnh |
+
+Ví dụ, dòng 2 trong bảng giá trị biên ở trên có thể viết thành:
+
+```ts
+test('TC-W-001 row 2: đúng 500.000đ', { tag: ['@TC-W-001', '@P0'] }, async ({ page }) => {
+  await page.goto('/cart');
+  await page.getByLabel('Số lượng').fill('5');                        // 5 × 100.000đ
+  await expect(page.getByText('Phí ship: 0đ')).toBeVisible();         // khách nhìn thấy gì
+  await page.getByRole('button', { name: 'Đặt hàng' }).click();
+  await expect.poll(() => db.shippingOfLastOrder()).toBe(0);          // hệ thống lưu gì
+});
+```
+
+**Sao tin được script đó?** Có thứ máy giữ được, có thứ phải có người nhìn:
+
+| Sợ điều gì | Tránh bằng cách nào |
+|---|---|
+| Test chỉ lặp lại điều code đang làm | Kết quả mong đợi được tính từ quy tắc đã duyệt, trước khi chạy |
+| Test hỏng thì sửa kết quả mong đợi cho đạt | Đã chạy rồi mà đổi không ghi lý do thì script từ chối. Khi sửa test, agent chỉ được đổi cách tìm nút và thời gian chờ |
+| Có case hoặc dòng không hề chạy | Script đối chiếu case, dòng và kết quả. Chưa chạy thì không tính là đạt |
+| Báo đạt mà không có gì chứng minh | Mỗi lần đạt đều giữ lại ảnh hoặc dữ liệu |
+| Test có chạy nhưng kiểm ít hơn điều case viết | **Script không nhìn ra được.** Viết xong, agent tự hỏi từng dòng: thiếu giá trị, giá trị nằm sai chỗ hoặc ra số khác thì test có hỏng không? Sau đó QA Engineer, người không viết test, tự thử từng stage trên app thật |
+
+### Ai làm, và khi test hỏng thì sao
+
 ![Một Test Engineer viết case từ quy tắc đã duyệt, script kiểm độ phủ, rồi chính agent đó dùng thử app tự do và chạy case. Lỗi được sửa và test lại.](https://raw.githubusercontent.com/0xsyncroot/sdlc-native-wave/main/docs/images/skill-page/vi/challenge-5-qa.svg)
 
 **Từ đầu đến cuối chỉ một Test Engineer làm,** và bắt đầu cùng lúc với người viết code: script in sẵn lời gọi của cả hai để lead gửi đi một lượt. Agent viết case cũng là agent dùng thử app tự do như người dùng thật, rồi chạy case. Chỉ khi case sai có thể làm mất tiền, hỏng dữ liệu hoặc sai quyền truy cập thì mới nhờ QA Engineer soát case trước. Dù có soát hay không, stage nào build xong cũng được QA Engineer thử trên app thật.
@@ -400,7 +439,7 @@ Việc này không cần mở wave. Chỉ cần nói muốn test gì:
 /acceptance-testing trang hoàn tiền, thứ sáu này phát hành
 ```
 
-Một agent đọc xem tính năng phải làm gì, rồi dùng thử tự do trước, như người dùng thật. Sau đó nó lập một bảng kiểm với giá trị cụ thể: ngay tại từng ngưỡng, khi người khác làm, sau lần sửa thứ hai, sau khi bị từ chối. Cuối cùng bạn nhận được danh sách lỗi có đánh số. Bảng kiểm và một file test nằm lại trong `.qa/`, sửa xong thì chạy lại file đó. Khi nào cần test case viết ra giấy, file lỗi riêng hay báo cáo HTML thì bảo nó làm thêm.
+Một agent đọc xem tính năng phải làm gì, rồi dùng thử tự do trước, như người dùng thật. Sau đó nó lập một bảng kiểm với giá trị cụ thể: ngay tại từng ngưỡng, khi người khác làm, sau lần sửa thứ hai, sau khi bị từ chối. Cuối cùng bạn nhận được danh sách lỗi có đánh số. Bảng kiểm và một file test nằm lại trong `.qa/`, sửa xong thì chạy lại file đó. Nếu muốn dùng file này để test cả các bản sau, cứ nói: một agent khác sẽ đọc lại file theo từng quy tắc và bổ sung chỗ còn kiểm thiếu. Khi nào cần test case viết ra giấy, file lỗi riêng hay báo cáo HTML thì bảo nó làm thêm.
 
 ## Luồng 5 · Giữ lại bài học
 
