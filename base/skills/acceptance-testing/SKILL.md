@@ -14,7 +14,7 @@ hooks:
 
 # Acceptance testing: $ARGUMENTS
 
-**Which way.** With `--wave <slug>`, or when somebody needs documents (test cases in writing, defect files, a report to hand on or sign): read [`process.md`](process.md) and follow it instead of this page; its `<skill>` is `${CLAUDE_SKILL_DIR}`. In every other case this page is all you need, and one agent does it: you. Something made of several programs (web, mobile, an import job) can go to one agent for each, with this page and a test file of its own; you then test what passes between them and write the one report.
+**Which way.** With `--wave <slug>`, or when somebody needs documents (test cases in writing, defect files, a report to hand on or sign): read [`process.md`](process.md) and follow it instead of this page; its `<skill>` is `${CLAUDE_SKILL_DIR}`. In every other case this page is all you need, and one agent does it: you (step 6, when it applies, asks a second one). Something made of several programs (web, mobile, an import job) can go to one agent for each, with this page and a test file of its own; you then test what passes between them and write the one report.
 
 Is there already a test file for this feature in `.qa/`? Run it first, it shows what broke since then, and extend it instead of starting a second one.
 
@@ -42,7 +42,7 @@ Most rules end with five to ten rows, a journey with one. Leave a row out when e
 
 ## 4. Make it one test file
 
-Every row of the table becomes a check in one file next to it, done exactly as the row says: a filter or a step you add to make it easier can hide the fault. `.qa/` stays out of git (`.git/info/exclude`). Use the test tool the project has; if it has none that fits, install one inside `.qa/` (Playwright for a browser or an HTTP API; set `PLAYWRIGHT_SKIP_BROWSER_GC=1`, or the install may delete another project's browser). A check reads the stored result back, not only the message. It makes its own data and clears it away where the app allows that, so that the file can run twice.
+Every row of the table becomes a check in one file next to it, done exactly as the row says: a filter or a step you add to make it easier can hide the fault. `.qa/` stays out of git (`.git/info/exclude`). Use the test tool the project has; if it has none that fits, install one inside `.qa/` (Playwright for a browser or an HTTP API; set `PLAYWRIGHT_SKIP_BROWSER_GC=1`, or the install may delete another project's browser). A check reads the stored result back, not only the message. It would turn red if the page were empty, the value stood in the wrong place, or it were another number: look inside the block the value belongs to, compare the exact value, and use data in which the wrong answer looks different from the right one. It makes its own data and clears it away where the app allows that, so that the file can run twice.
 
 Run it. For each failure decide first: is the app wrong, or the check? Repeat a real one once by hand. Then try the rules around it with values that avoid the fault, since one fault often covers another. Every fault you report has a check of its own: it stays red until that fault is repaired, then turns green, and nothing else can hide behind it. What you only remark on gets no check.
 
@@ -51,6 +51,14 @@ Run it. For each failure decide first: is the app wrong, or the check? Repeat a 
 In your last message, in the person's language: one sentence that says whether it is ready (not while somebody can lose money, data or access, or cannot finish what the feature is for), then one numbered entry for each fault, the worst first: what you did, what happened, what should have happened, and where that is written or that it is plain sense. List separately what you noticed that is no fault, and what you did not test. End with the file and the one command that runs it.
 
 After a fix, run the whole file again, not only the red check. Had the file no check for that fault, add one.
+
+## 6. A second look, only at a file that is kept
+
+For a file that later versions will be tested with: the person says so, or it joins the project's own tests. It costs about as much again as steps 1 to 5, so a one-time test does without it. When the faults are repaired and the file is green, call one fresh agent. Tell it where the requirements, the program and the file are and how to start both, and give it this task:
+
+> This test file stays with the product and will run against every later version, so it has to notice when a rule breaks. Go through the requirements rule by rule and read the checks that belong to each one. Where a check is weak or looks at too little (one state of four, one person, the first page, the answer but not what was stored), or a row is missing, correct the check or add the row, from what the requirement says. In doubt, put the fault into a copy of the program and see whether the check turns red. Do not change the program and weaken no check. At the end the file is green on the real program, twice in a row.
+
+Run the file once yourself afterwards, and say in the report what the second look added.
 
 ## Always
 

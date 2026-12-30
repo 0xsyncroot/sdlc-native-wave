@@ -767,6 +767,42 @@ So the new page finds as much and is about four times cheaper and quicker, but *
 
 **Not measured:** these last sentences of step 4; this page itself on the real app (the one-page version there was an earlier one, without the table); a job or a command line; a second model. Not tried: a subagent that writes the table from the documents while the lead uses the app.
 
+### A second look at the file that is kept (2026-12-30)
+
+**Cause.** The owner asked how the scripts are written and what makes them trustworthy. The READMEs told how cases are found, not how a test is made and run; they do now. Looking for the answer showed that `qa.mjs` counts a test with the right tag and no assertion as a pass: with an empty test and the feature broken it said READY TO HAND OVER. In 458 tests that agents wrote for real projects none was like that, so there is no check for it. What does happen is a test that looks at too little.
+
+**First idea, measured and dropped:** a compulsory step in which each rule gets a fault in a copy of the program and a test has to turn red (mutation testing with few, chosen faults, as [Google](https://arxiv.org/abs/2102.11378) and [Meta](https://engineering.fb.com/2025/09/30/security/llms-are-the-key-to-mutation-testing-and-better-compliance/) do for unit tests). Material: from the kept files of 25 December, for each app the one that missed the most later faults. Six fresh agents, one per file and way, one run each; the eight later faults per app were not shown to them. The bar was written first: at least 5 of the 11 missed faults, at least 2 more than rereading, no red on the clean program, about $2 per app.
+
+| | Later faults caught | Tests in the three files | Per app |
+|---|---|---|---|
+| The files as they were | 13 of 24 | 126 | |
+| Reread rule by rule, correct what is weak | 22 of 24 | 211 | $1.59, 18 min |
+| A fault for every rule (60, 76 and 81 of them) | 20 of 24 | 164 | $1.72, 25 min |
+
+Neither lost a fault that was caught before, neither was red on the clean program (two tests of one reread file were, in one of six runs, most likely because the scoring script put its programs on neighbouring ports; with ports apart it stayed green). The compulsory step missed the second condition. The three agents that were only told to reread put faults into copies as well (10, 35 and 44), so this does not say that faults are useless, only that prescribing one per rule adds nothing.
+
+**Change.** Step 6 of the one-page way: one fresh agent rereads the file, only when it is kept for later versions, because it about doubles the price. The task in the step is the one that was measured, with two things added from what the six agents corrected: the examples in brackets, and the copy with a fault when in doubt.
+
+**Not measured:** the step in its final wording; the same agent rereading its own file; a large app; a wave, which has its table of cases and is unchanged; a second run, so 22 against 20 may be chance. The machine was busy, so the minutes are too high.
+
+### Would the test turn red? Asked by the writer, not by the QA Engineer (2026-12-30)
+
+**Cause.** The next question was whether a wave notices a test that is too loose. Seven short cuts were tried on copies of the trial shop. `qa.mjs` refused the six that touch the procedure: a skipped test, missing data rows, a run registered afterwards, a red run written over, an expected value changed after the run, a run kept back. It did not see the seventh: comparisons loosened from the exact fee to "has a value" passed with a wrong fee.
+
+**First idea, measured and dropped:** the QA Engineer compares each P0 test with its case. Three fresh agents did that for three real sets, reading only. The bar was written first: a true gap in at least 1 of 20 P0 cases, two of three reports true, at most 15 % on top of a QA round.
+
+| Set | P0 cases read | Serious gaps reported | Price, time |
+|---|---|---|---|
+| A (25 December) | 57 | 1 | $3.21, 6 min |
+| B (10 December) | 54 | 16 | $3.80, 8 min |
+| C (28 October) | 32 | 6 | $3.62, 7 min |
+
+Of the 22 reports checked by hand (serious ones and notes) 15 were true. In five the test did what the case says and the case was narrow, or the point was arguable; two were known already. So loose tests are real, but finding them there costs about as much as the whole QA round ($3.52 and 9 min, median of 345), and all three sets would have gone back for a repair round. 22 of 58 past stages already needed two rounds or more.
+
+**Change.** One hint where the test is written: `test-execution.md` §3 for a wave, a shorter one in step 4 of the one-page way. It names what the true gaps had in common: a text found anywhere on the page, any number accepted, data in which the wrong answer looks like the right one. A part of the expected line left out was the other common kind; "field by field" speaks of that since 6.11.0.
+
+**Not measured:** what the hint changes. No set had been written with the guide of 6.11.0, so the three say nothing about how weak tests are today. To measure: the same reading on the first sets written with this version.
+
 ## A build nobody tests is seen at once, and delivery leaves the shared folder alone (6.12.1, 2026-12-29)
 
 **Cause.** With 6.12.0 a session built an item with unit tests and two code reviews and never called a test engineer. The owner asked how that could happen with the new version, and why sessions in one folder still switched each other's branch. Three independent agents and a count over this machine's transcripts looked into it. Of five sessions since 24 December that gave work to builders through the process, one had run `wave start`, and it had testers. The other four had reviewers and nobody for the tests: three had no ledger, one had `wave init` without `wave start`. Everything 6.12.0 does to call the test engineer hangs on `wave start`.
