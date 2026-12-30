@@ -767,7 +767,7 @@ So the new page finds as much and is about four times cheaper and quicker, but *
 
 **Not measured:** these last sentences of step 4; this page itself on the real app (the one-page version there was an earlier one, without the table); a job or a command line; a second model. Not tried: a subagent that writes the table from the documents while the lead uses the app.
 
-### A second look at the file that is kept (2026-12-30)
+### A second look at the file that is kept (6.12.2, 2026-12-30)
 
 **Cause.** The owner asked how the scripts are written and what makes them trustworthy. The READMEs told how cases are found, not how a test is made and run; they do now. Looking for the answer showed that `qa.mjs` counts a test with the right tag and no assertion as a pass: with an empty test and the feature broken it said READY TO HAND OVER. In 458 tests that agents wrote for real projects none was like that, so there is no check for it. What does happen is a test that looks at too little.
 
@@ -785,7 +785,7 @@ Neither lost a fault that was caught before, neither was red on the clean progra
 
 **Not measured:** the step in its final wording; the same agent rereading its own file; a large app; a wave, which has its table of cases and is unchanged; a second run, so 22 against 20 may be chance. The machine was busy, so the minutes are too high.
 
-### Would the test turn red? Asked by the writer, not by the QA Engineer (2026-12-30)
+### Would the test turn red? Asked by the writer, not by the QA Engineer (6.12.2, 2026-12-30)
 
 **Cause.** The next question was whether a wave notices a test that is too loose. Seven short cuts were tried on copies of the trial shop. `qa.mjs` refused the six that touch the procedure: a skipped test, missing data rows, a run registered afterwards, a red run written over, an expected value changed after the run, a run kept back. It did not see the seventh: comparisons loosened from the exact fee to "has a value" passed with a wrong fee.
 
